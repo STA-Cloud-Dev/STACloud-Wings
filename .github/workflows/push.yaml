@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - develop
+      - "1.13.6"
   pull_request:
     branches:
       - develop
+      - "1.13.6"
 
 jobs:
   build-and-test:
@@ -43,8 +45,8 @@ jobs:
           CGO_ENABLED: 0
           SRC_PATH: github.com/pterodactyl/wings
         run: |
-          go build -v -trimpath -ldflags="-s -w -X ${SRC_PATH}/system.Version=dev-${GITHUB_SHA:0:7}" -o dist/wings ${SRC_PATH}
-          go build -v -trimpath -ldflags="-X ${SRC_PATH}/system.Version=dev-${GITHUB_SHA:0:7}" -o dist/wings_debug ${SRC_PATH}
+          go build -v -trimpath -ldflags="-s -w" -o dist/wings ${SRC_PATH}
+          go build -v -trimpath -o dist/wings_debug ${SRC_PATH}
           chmod 755 dist/*
 
       - name: go test

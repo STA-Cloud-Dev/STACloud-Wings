@@ -188,6 +188,10 @@ func (fs *Filesystem) Writefile(p string, r io.Reader) error {
 }
 
 func (fs *Filesystem) Write(p string, r io.Reader, newSize int64, mode ufs.FileMode) error {
+	return fs.writeSized(p, r, newSize, mode, false)
+}
+
+func (fs *Filesystem) writeSized(p string, r io.Reader, newSize int64, mode ufs.FileMode, exclusive bool) error {
 	if err := fs.checkNotDirectory(p); err != nil {
 		return err
 	}
@@ -205,7 +209,11 @@ func (fs *Filesystem) Write(p string, r io.Reader, newSize int64, mode ufs.FileM
 
 	// Open the file before reserving space, so that the size being replaced is the
 	// size of the file that is written to.
-	file, currentSize, err := fs.openForWrite(p, ufs.O_RDWR, mode)
+	flags := ufs.O_RDWR
+	if exclusive {
+		flags |= ufs.O_EXCL
+	}
+	file, currentSize, err := fs.openForWrite(p, flags, mode)
 	if err != nil {
 		return err
 	}
@@ -264,6 +272,10 @@ func (fs *Filesystem) Write(p string, r io.Reader, newSize int64, mode ufs.FileM
 // of the contents does not need to be known ahead of time: each write is counted
 // against the disk limit as it happens. If writing fails the file is removed.
 func (fs *Filesystem) WriteFrom(p string, r io.Reader) (int64, error) {
+	return fs.writeFrom(p, r, false)
+}
+
+func (fs *Filesystem) writeFrom(p string, r io.Reader, exclusive bool) (int64, error) {
 	if err := fs.checkNotDirectory(p); err != nil {
 		return 0, err
 	}
@@ -272,7 +284,11 @@ func (fs *Filesystem) WriteFrom(p string, r io.Reader) (int64, error) {
 		return 0, err
 	}
 
-	file, err := fs.Touch(p, ufs.O_RDWR|ufs.O_TRUNC)
+	flags := ufs.O_RDWR | ufs.O_TRUNC
+	if exclusive {
+		flags |= ufs.O_EXCL
+	}
+	file, err := fs.Touch(p, flags)
 	if err != nil {
 		return 0, err
 	}

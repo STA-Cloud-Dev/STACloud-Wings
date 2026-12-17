@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.13.6
+
+- STACloud Wings uses the upstream version number and identifies the fork in the CLI.
+- Detect archives by content, support RAR and 7Z passwords, and decode legacy ZIP names.
+- Add destination selection, preview, verification, conflict handling and extraction limits.
+- Update rardecode to v2.4.6.
+
 ## v1.12.3
 ### Fixed
 * Support properly restricting configuration in egg templating

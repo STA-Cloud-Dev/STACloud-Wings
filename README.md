@@ -1,55 +1,75 @@
-<p align="center">
-  <a href="https://pterodactyl.io">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
-      <img alt="Pterodactyl" src=".github/assets/logo-light.svg" height="72">
-    </picture>
-  </a>
-</p>
+# STACloud Wings
 
-![Discord](https://img.shields.io/discord/122900397965705216?label=Discord&logo=Discord&logoColor=white)
-![GitHub Releases](https://img.shields.io/github/downloads/pterodactyl/wings/latest/total)
-[![Go Report Card](https://goreportcard.com/badge/github.com/pterodactyl/wings)](https://goreportcard.com/report/github.com/pterodactyl/wings)
+STACloud Wings là bản phát triển riêng của STA Cloud dựa trên [Pterodactyl Wings](https://github.com/pterodactyl/wings). Daemon chạy trên Node Linux, quản lý container Docker và cung cấp API cho Panel.
 
-# Pterodactyl Wings
+Nhánh **1.13.6** giữ số phiên bản của Wings. Mã nền được nhập từ [develop tại 48247d78](https://github.com/pterodactyl/wings/commit/48247d7845c221c36f9fc4679b1efd4eedab90a3), sau tag v1.13.6 của upstream 23 commit. Khi báo lỗi, hãy ghi cả kết quả `wings version` và mã commit STACloud để phân biệt các bản cùng phiên bản.
 
-Wings is Pterodactyl's server control plane, built for the rapidly changing gaming industry and designed to be
-highly performant and secure. Wings provides an HTTP API allowing you to interface directly with running server
-instances, fetch server logs, generate backups, and control all aspects of the server lifecycle.
+## Giải nén trong File Manager
 
-In addition, Wings ships with a built-in SFTP server allowing your system to remain free of Pterodactyl specific
-dependencies, and allowing users to authenticate with the same credentials they would normally use to access the Panel.
+Wings nhận diện nội dung trước, chỉ thử tên file khi chưa nhận diện được. Ví dụ, một gói TAR.GZ bị đổi tên thành ZIP vẫn được đọc theo nội dung.
 
-## Pterodactyl v2 is coming soon
+| Loại file | Hỗ trợ |
+| --- | --- |
+| ZIP | Giải nén thông thường và chọn bảng mã cho tên file cũ. ZIP mã hóa vẫn cần trình xử lý của Portal. |
+| RAR và 7Z | Hỗ trợ mật khẩu qua thư viện Go. Chỉ dùng archive một phần. |
+| TAR, TAR.GZ, TAR.XZ, TAR.BZ2, TAR.ZST | Dùng bộ giải nén tích hợp của Wings. |
+| File nén đơn | Bỏ đuôi nén nếu khớp, nếu không thì thêm `.decompressed` để giữ file nguồn. |
+| LZIP | Tiếp tục chặn. |
 
-Wings is stable and remains the daemon for Pterodactyl: the same Wings is used with the upcoming Panel v2.
+Không cần cài thêm chương trình 7-Zip hay UnRAR trên Node. Tính năng nâng cao cần Panel gửi các trường bên dưới. Bản này chưa có giao diện Portal mới, hàng đợi nền hay tiến độ trực tiếp.
 
-[![Watch: Introducing Pterodactyl v2](.github/assets/v2-video.jpg)](https://www.youtube.com/watch?v=1ER4kv0jVEU)
+## Tích hợp Portal
 
-## Sponsors
+Gửi yêu cầu có xác thực từ backend Panel tới `POST /api/servers/{uuid}/files/decompress`. Giữ token Node ở backend và dùng HTTPS. Không ghi body chứa mật khẩu vào log.
 
-I would like to extend my sincere thanks to the following sponsors for helping fund Pterodactyl's development.
-[Interested in becoming a sponsor?](https://github.com/sponsors/pterodactyl)
+Yêu cầu cũ chỉ gồm `root` và `file` vẫn cho phép ghi đè như trước và trả HTTP 204 khi thành công.
 
-| Company                                                                           | About                                                                                                                                                                                                                                           |
-|-----------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [**Buildurly**](https://buildurly.com/)                                           | Buildurly is a hardware procurement company. They deliver tailored, enterprise-grade hardware solutions designed around your unique needs. From sourcing to delivery, Buildurly's white-glove service ensures a seamless, worry-free, professional experience.                                                                                                                                          |
-| [**Hosturly**](https://hosturly.com/)                                             | Hosturly is an enterprise hosting provider. They provide cost-effective, high-performance, and reliable services, including VPS, Web, Dedicated, and Colocation.                                                                                |
-| [**indifferent broccoli**](https://indifferentbroccoli.com/)                      | indifferent broccoli is a game server hosting and rental company. With them, you get top-notch computer power for your gaming sessions. They destroy lag, latency, and complexity--letting you focus on the fun stuff.                         |
-| [**Infraly, LLC**](https://infraly.co/)                                           | Infraly is an infrastructure company powering the next generation of online services. Through their brands, Infraly delivers cutting-edge solutions across multiple markets. Their vertically integrated approach provides unmatched performance, scalability, and reliability, giving our customers full control.                                                                                     |
-| [**MineStrator**](https://minestrator.com/)                                       | MineStrator is a game server hosting provider. Looking for the most high-end French hosting company for your Minecraft server? More than 24,000 members on our Discord trust us. Give us a try!                                                |
-| [**Physgun**](https://physgun.com/)                                               | Physgun is a game server hosting provider. Most providers rent rack space and rebrand a panel. At Physgun, they engineer the performance, write the features, and staff the support. Physgun truly is game hosting perfected!                   |
-| [**WISP**](https://wisp.gg/)                                                      | WISP is an industry-leading SaaS platform for game server management, designed for hosting companies, gaming organizations, and enthusiasts. WISP combines modern, intuitive interfaces with powerful tools, making server deployment and administration seamless, scalable, and efficient.     
+```json
+{"root":"/uploads","file":"world.rar"}
+```
 
-## Documentation
+Để xem trước, gửi yêu cầu sau. Đường dẫn đích tính từ thư mục gốc của server. Bỏ `destination` để dùng `root`.
 
-* [Panel Documentation](https://docs.pterodactyl.io/v1/panel/getting-started)
-* [Wings Documentation](https://docs.pterodactyl.io/v1/wings/)
-* [Community Guides](https://docs.pterodactyl.io/v1/guides/panel-installation/debian)
-* Or, get additional help [via Discord](https://discord.gg/pterodactyl)
+```json
+{
+  "root": "/uploads",
+  "file": "world.rar",
+  "destination": "/world",
+  "preview": true,
+  "verify": true,
+  "overwrite": false
+}
+```
 
-## Reporting Issues
+1. HTTP 200 trả số mục `entries`, số byte `bytes`, danh sách `paths`, số xung đột `conflicts` và `conflict_paths`. Mỗi danh sách tối đa 100 đường dẫn. `truncated` báo danh sách mục bị rút gọn.
+2. Đặt `preview` thành `false` và giữ `overwrite: false` để ghi file mới. Khi gặp HTTP 409, chỉ gửi lại với `overwrite: true` sau khi người dùng đồng ý.
+3. Với RAR hoặc 7Z mã hóa, gửi thêm `password` trong JSON cho từng yêu cầu. Wings kiểm tra nội dung trước khi ghi nếu có mật khẩu hoặc bật `verify`. Việc này có thể làm tăng thời gian xử lý. Với file nén đơn, cần bật kiểm tra để biết dung lượng đầu ra khi xem trước.
+4. Với ZIP có tên file sai bảng mã, chọn `encoding` theo máy tạo file. Các giá trị gồm `utf-8`, `gbk`, `gb18030`, `big5`, `shift_jis`, `euc-kr`, `windows-1258` và `cp437`.
 
-Please use the [pterodactyl/panel](https://github.com/pterodactyl/panel) repository to report any issues or make
-feature requests for Wings. In addition, the [security policy](https://github.com/pterodactyl/panel/security/policy) listed
-within that repository also applies to Wings.
+### Giới hạn vận hành
+
+- Mỗi server xử lý một yêu cầu giải nén tại một thời điểm. Mỗi tiến trình Wings nhận tối đa bốn yêu cầu đồng thời. Khi bận, API trả HTTP 429.
+- Tối đa 100.000 mục mỗi archive. Thời hạn 15 phút được kiểm tra tại các điểm đọc và xử lý mục. Một thao tác đang chạy bên trong bộ giải mã có thể kết thúc muộn hơn.
+- Chế độ nâng cao từ chối liên kết tượng trưng, hardlink TAR, đường dẫn vượt thư mục và các đích trùng nhau. File bị denylist loại trừ được bỏ qua. Quota được kiểm tra khi lập kế hoạch và khi ghi.
+- Đặt `overwrite` rõ ràng trong mọi yêu cầu nâng cao. Quá trình giải nén không có rollback toàn bộ. Nếu gặp lỗi giữa chừng, kiểm tra thư mục đích trước khi thử lại. Nên dùng thư mục đích mới.
+- HTTP 422 với `archive_incomplete` có thể do file bị thiếu, hỏng hoặc bộ giải mã chưa tương thích. Kiểm tra checksum bản tải lên và thử kiểm tra archive tại máy tạo file.
+
+## Phát triển trên Linux
+
+Dùng Go theo [go.mod](go.mod). Để chạy daemon cần Docker và cấu hình Node tương thích. Xem [hướng dẫn cài Wings](https://pterodactyl.io/wings/1.0/installing.html) cho các bước chuẩn bị máy chủ.
+
+```sh
+go mod download
+go mod verify
+go test ./internal/archiveinput ./server/filesystem ./router
+go test ./...
+go vet ./...
+CGO_ENABLED=0 go build -trimpath -o build/wings .
+./build/wings version
+```
+
+Kiểm thử trên Node riêng trước khi thay binary đang phục vụ khách. Giữ bản sao binary và cấu hình cũ để có thể quay lại. Không đưa `config.yml`, token hoặc archive của khách lên Git.
+
+## Nguồn và giấy phép
+
+Mã gốc thuộc Dane Everitt và các cộng tác viên Pterodactyl theo [giấy phép MIT](LICENSE). Tham khảo các đề xuất upstream [#346](https://github.com/pterodactyl/wings/pull/346), [#338](https://github.com/pterodactyl/wings/pull/338) và [#366](https://github.com/pterodactyl/wings/pull/366). API mở rộng trên nhánh này do STA Cloud triển khai riêng.

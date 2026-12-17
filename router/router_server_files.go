@@ -2,6 +2,7 @@ package router
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"net/http"
 	"net/url"
@@ -10,11 +11,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"emperror.dev/errors"
 	"github.com/apex/log"
 	"github.com/gin-gonic/gin"
+	"github.com/nwaples/rardecode/v2"
+	"github.com/pterodactyl/wings/internal/archiveinput"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/pterodactyl/wings/config"
@@ -501,48 +505,87 @@ func postServerCompressFiles(c *gin.Context) {
 	})
 }
 
-// postServerDecompressFiles receives the HTTP request and starts the process
-// of unpacking an archive that exists on the server into the provided RootPath
-// for the server.
+// Bound concurrent work across servers, including the preflight scan.
+var extractionSlots = make(chan struct{}, 4)
+var extractingServers sync.Map
+
 func postServerDecompressFiles(c *gin.Context) {
 	var data struct {
-		RootPath string `json:"root"`
-		File     string `json:"file"`
+		RootPath    string `json:"root"`
+		File        string `json:"file" binding:"required"`
+		Destination string `json:"destination"`
+		Password    string `json:"password"`
+		Encoding    string `json:"encoding"`
+		Verify      *bool  `json:"verify"`
+		Preview     *bool  `json:"preview"`
+		Overwrite   *bool  `json:"overwrite"`
 	}
-	if err := c.BindJSON(&data); err != nil {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10)
+	if err := c.ShouldBindJSON(&data); err != nil {
+		c.AbortWithStatusJSON(400, gin.H{"error": "Invalid extraction request.", "code": "invalid_request"})
 		return
 	}
-
 	s := middleware.ExtractServer(c)
-	lg := middleware.ExtractLogger(c).WithFields(log.Fields{"root_path": data.RootPath, "file": data.File})
-	lg.Debug("checking if space is available for file decompression")
-	err := s.Filesystem().SpaceAvailableForDecompression(c.Request.Context(), data.RootPath, data.File)
-	if err != nil {
-		if filesystem.IsErrorCode(err, filesystem.ErrCodeUnknownArchive) {
-			lg.WithField("error", err).Warn("failed to decompress file: unknown archive format")
-			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "The archive provided is in a format Wings does not understand."})
-			return
+	if _, busy := extractingServers.LoadOrStore(s.ID(), struct{}{}); busy {
+		c.AbortWithStatusJSON(429, gin.H{"code": "archive_busy", "error": "This server is already extracting an archive."})
+		return
+	}
+	defer extractingServers.Delete(s.ID())
+	select {
+	case extractionSlots <- struct{}{}:
+		defer func() { <-extractionSlots }()
+	default:
+		c.AbortWithStatusJSON(429, gin.H{"code": "archive_busy", "error": "All extraction slots are busy."})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Minute)
+	defer cancel()
+	preview := data.Preview != nil && *data.Preview
+	extended := data.Verify != nil || data.Preview != nil || data.Destination != "" || data.Encoding != "" || data.Password != "" || data.Overwrite != nil
+	plan, err := s.Filesystem().ExtractArchive(ctx, data.RootPath, data.File, filesystem.ExtractionOptions{
+		Input:  archiveinput.Options{Password: data.Password, Encoding: data.Encoding},
+		Strict: extended, Overwrite: !extended || (data.Overwrite != nil && *data.Overwrite),
+		Destination: data.Destination, Preview: preview, Verify: data.Verify != nil && *data.Verify,
+	})
+	if err == nil {
+		if preview {
+			c.JSON(http.StatusOK, plan)
+		} else {
+			c.Status(http.StatusNoContent)
 		}
+		return
+	}
+	status, code, msg := http.StatusBadRequest, "unknown_archive", "The archive provided is in a format Wings does not understand."
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		status, code, msg = 408, "archive_timeout", "Extraction timed out."
+	case errors.Is(err, context.Canceled):
+		return
+	case errors.Is(err, filesystem.ErrConflict), errors.Is(err, os.ErrExist):
+		status, code, msg = 409, "archive_conflict", "An output path conflicts with an existing file."
+	case errors.Is(err, archiveinput.ErrEncryptedZIP):
+		status, code, msg = 422, "encrypted_zip", "Encrypted ZIP requires the Portal ZIP handler."
+	case errors.Is(err, archiveinput.ErrLimit):
+		status, code, msg = 413, "archive_limit", "The archive exceeds the extraction limits."
+	case errors.Is(err, archiveinput.ErrOptions), errors.Is(err, archiveinput.ErrPath):
+		code, msg = "invalid_archive", "Invalid archive path, entry size or encoding."
+	case errors.Is(err, rardecode.ErrBadPassword), errors.Is(err, rardecode.ErrArchiveEncrypted), errors.Is(err, rardecode.ErrArchivedFileEncrypted):
+		status, code, msg = 422, "archive_password", "The archive requires a valid password."
+	case errors.Is(err, rardecode.ErrShortFile), errors.Is(err, rardecode.ErrBadFileChecksum), errors.Is(err, io.ErrUnexpectedEOF):
+		status, code, msg = 422, "archive_incomplete", "The archive is incomplete, corrupt or incompatible with the decoder."
+	case strings.Contains(err.Error(), "text file busy"):
+		code, msg = "file_busy", "A file is in use. Stop the server before overwriting it."
+	case filesystem.IsErrorCode(err, filesystem.ErrCodeUnknownArchive):
+	case filesystem.IsErrorCode(err, filesystem.ErrCodeDiskSpace):
+		middleware.CaptureAndAbort(c, err)
+		return
+	case data.Password != "":
+		status, code, msg = 422, "archive_read_failed", "Check the archive and password."
+	default:
 		middleware.CaptureAndAbort(c, err)
 		return
 	}
-
-	lg.Info("starting file decompression")
-	if err := s.Filesystem().DecompressFile(c.Request.Context(), data.RootPath, data.File); err != nil {
-		// If the file is busy for some reason just return a nicer error to the user since there is not
-		// much we specifically can do. They'll need to stop the running server process in order to overwrite
-		// a file like this.
-		if strings.Contains(err.Error(), "text file busy") {
-			lg.WithField("error", errors.WithStackIf(err)).Warn("failed to decompress file: text file busy")
-			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
-				"error": "One or more files this archive is attempting to overwrite are currently in use by another process. Please try again.",
-			})
-			return
-		}
-		middleware.CaptureAndAbort(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
+	c.AbortWithStatusJSON(status, gin.H{"code": code, "error": msg, "plan": plan})
 }
 
 type chmodFile struct {
