@@ -1,14 +1,13 @@
 # Stage 1 (Build)
 FROM golang:1.27.2-alpine AS builder
 
-ARG VERSION
 RUN apk add --update --no-cache git make mailcap
 WORKDIR /app/
 COPY go.mod go.sum /app/
 RUN go mod download
 COPY . /app/
 RUN CGO_ENABLED=0 go build \
-    -ldflags="-s -w -X github.com/pterodactyl/wings/system.Version=$VERSION" \
+    -ldflags="-s -w" \
     -v \
     -trimpath \
     -o wings \

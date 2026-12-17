@@ -4,6 +4,21 @@ STACloud Wings là bản phát triển riêng của STA Cloud dựa trên [Ptero
 
 Nhánh **1.13.6** giữ số phiên bản của Wings. Mã nền được nhập từ [develop tại 48247d78](https://github.com/pterodactyl/wings/commit/48247d7845c221c36f9fc4679b1efd4eedab90a3), sau tag v1.13.6 của upstream 23 commit. Khi báo lỗi, hãy ghi cả kết quả `wings version` và mã commit STACloud để phân biệt các bản cùng phiên bản.
 
+## Nhận diện bản STACloud
+
+Cả `GET /api/system` và `GET /api/system?v=2` đều trả các trường sau ở cấp ngoài cùng, cùng với thông tin hệ thống hiện có.
+
+```json
+{
+  "version": "1.13.6-stacloud.1",
+  "vendor": "STACloud",
+  "upstream_version": "1.13.6",
+  "revision": 1
+}
+```
+
+Portal nên dùng `upstream_version` để so với Wings gốc và dùng `revision` để so các bản STACloud cùng phiên bản nền. Với Node cũ thiếu `upstream_version`, dùng `version`. CLI và tag giữ số phiên bản gốc. Khi phát hành bản vá riêng, tăng `Revision` trong [system/const.go](system/const.go).
+
 ## Giải nén trong File Manager
 
 Wings nhận diện nội dung trước, chỉ thử tên file khi chưa nhận diện được. Ví dụ, một gói TAR.GZ bị đổi tên thành ZIP vẫn được đọc theo nội dung.
