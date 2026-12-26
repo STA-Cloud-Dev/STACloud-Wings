@@ -17,13 +17,23 @@ import (
 )
 
 // Returns information about the system that wings is running on.
-func getSystemInformation(c *gin.Context) {
+func (t *taskRoutes) getSystemInformation(c *gin.Context) {
 	i, err := system.GetSystemInformation()
 	if err != nil {
 		middleware.CaptureAndAbort(c, err)
 		return
 	}
 
+	if t.queue.AuthorizeWrite != nil && t.writesEnabled() {
+		for _, key := range []string{"archive_progress", "archive_compress", "archive_decompress", "multi_download"} {
+			i.Capabilities[key] = true
+		}
+	}
+	if config.Get().System.DisableFileTasks {
+		for _, key := range []string{"background_tasks", "file_search", "disk_analyzer", "archive_preview", "archive_progress", "archive_compress", "archive_decompress", "multi_download"} {
+			i.Capabilities[key] = false
+		}
+	}
 	c.JSON(http.StatusOK, i.APIResponse(c.Query("v")))
 }
 

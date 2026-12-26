@@ -21,7 +21,9 @@ jobs:
       - name: Check tag against the STACloud Wings version
         run: |
           version=$(sed -n 's/^var Version = "\(.*\)"$/\1/p' system/const.go)
-          test "$GITHUB_REF_NAME" = "v$version"
+          revision=$(sed -n 's/^const Revision = \([0-9]*\)$/\1/p' system/const.go)
+          test -n "$version" && test -n "$revision"
+          test "$GITHUB_REF_NAME" = "v$version-stacloud.$revision"
 
       - name: Build release binaries
         env:
@@ -31,10 +33,12 @@ jobs:
           chmod 755 dist/wings_linux_amd64
           GOARCH=arm64 go build -o dist/wings_linux_arm64 -v -trimpath -ldflags="-s -w" github.com/pterodactyl/wings
           chmod 755 dist/wings_linux_arm64
+          (cd dist && sha256sum wings_linux_amd64 wings_linux_arm64 > SHA256SUMS)
 
       - name: write changelog
         run: |
-          sed -n "/^## $GITHUB_REF_NAME/,/^## /{/^## /b;p}" CHANGELOG.md > ./RELEASE_CHANGELOG
+          awk -v tag="$GITHUB_REF_NAME" '/^## / { if (show) exit; show=($2==tag); next } show' CHANGELOG.md > RELEASE_CHANGELOG
+          test -s RELEASE_CHANGELOG
 
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         env:

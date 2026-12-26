@@ -10,14 +10,75 @@ Cả `GET /api/system` và `GET /api/system?v=2` đều trả các trường sau
 
 ```json
 {
-  "version": "1.13.6-stacloud.1",
+  "version": "1.13.6-stacloud.2",
   "vendor": "STACloud",
   "upstream_version": "1.13.6",
-  "revision": 1
+  "revision": 2,
+  "capabilities": {
+    "protected_archives": true,
+    "crash_diagnostics": true,
+    "advanced_metrics": true,
+    "resource_alerts": false,
+    "archive_progress": false,
+    "background_tasks": true,
+    "file_search": true,
+    "disk_analyzer": true,
+    "archive_preview": true,
+    "archive_compress": false,
+    "archive_decompress": false,
+    "multi_download": false,
+    "file_trash": false,
+    "config_history": false,
+    "resource_privacy": false
+  }
 }
 ```
 
-Portal nên dùng `upstream_version` để so với Wings gốc và dùng `revision` để so các bản STACloud cùng phiên bản nền. Với Node cũ thiếu `upstream_version`, dùng `version`. CLI và tag giữ số phiên bản gốc. Khi phát hành bản vá riêng, tăng `Revision` trong [system/const.go](system/const.go).
+Portal nên dùng `upstream_version` để so với Wings gốc và dùng `revision` để so các bản STACloud cùng phiên bản nền. Với Node cũ thiếu `upstream_version`, dùng `version`. CLI giữ phiên bản gốc. Từ R2, tag phát hành có dạng `v1.13.6-stacloud.2`. Khi phát hành bản vá riêng, tăng `Revision` trong [system/const.go](system/const.go).
+
+Chi tiết tích hợp [API R2 và giới hạn thử nghiệm](docs/r2.md). Các cờ tác vụ trên áp dụng khi Node cho phép xử lý tác vụ tệp.
+
+## Hợp đồng tác vụ R2
+
+Panel gọi `/api/servers/{uuid}/files/tasks` với token Node và `X-STACloud-Actor` là UUID của người đang đăng nhập. Portal kiểm tra quyền ở mỗi lần gọi. POST tạo tác vụ, GET liệt kê, GET và DELETE trên `/tasks/{id}` lần lượt xem và yêu cầu hủy. Kết quả chỉ thuộc server và người tạo. Chi tiết [giới hạn và mã lỗi](docs/r2.md).
+
+| operation | capability | Dữ liệu thêm | Kết quả | Trạng thái |
+| --- | --- | --- | --- | --- |
+| search | file_search | query, files rỗng | result.entries | Chỉ đọc |
+| analyze | disk_analyzer | files rỗng | result.entries theo dung lượng giảm dần | Chỉ đọc |
+| preview | archive_preview | một archive | result.entries | Chỉ đọc |
+| compress | archive_compress | 1–100 file thường | result.path của ZIP | Thử nghiệm, tắt |
+| decompress | archive_decompress | một ZIP không mã hóa | result.path của thư mục mới | Thử nghiệm, tắt |
+| multi_download | multi_download | 1–100 file thường | result.path của ZIP để Portal cấp link | Thử nghiệm, tắt |
+
+Ví dụ POST đang hỗ trợ:
+
+```json
+{"operation":"search","request_id":"d840a3d8-4689-45f5-9174-217e04b261ac","root":"/world","query":"level","files":[]}
+```
+
+Ví dụ yêu cầu ghi khi Node đã bật thử nghiệm. Cấu hình mặc định trả HTTP 422.
+
+```json
+{"operation":"multi_download","request_id":"2a96ee36-429c-4456-97dc-7c475e1247a1","root":"/world","files":["level.dat","region/r.0.0.mca"]}
+```
+
+`result.path` tương đối với root, không phải URL. Mặc định `system.enable_archive_tasks: false`. Nếu bật trên Node thử nghiệm, Wings gọi `POST /api/remote/servers/{uuid}/files/tasks/authorize` khi nhận yêu cầu và ngay trước khi công bố kết quả. Chỉ HTTP 200 với `{"allowed":true}` được chấp nhận. Xem [cấu hình, quota và cơ chế hủy](docs/r2.md#tác-vụ-ghi-thử-nghiệm). Mã thử nghiệm chỉ tạo kết quả mới, không ghi đè. Thư mục staging phải nằm ngoài vùng dữ liệu khách, riêng tư, cùng filesystem và hỗ trợ renameat2 với RENAME_NOREPLACE. Cần kiểm thử trên Linux, quy trình dọn sau khi tiến trình bị ngắt và thời hạn giữ ZIP tải xuống trước khi mở cờ. Thời hạn lưu bản ghi task không phải thời hạn giữ file.
+
+Khi bật các tác vụ ghi, `archive_progress` cho phép Portal hiển thị `bytes_done`, `bytes_total`, `speed_bps` (byte/giây) và `eta_seconds`. Mốc 100% chỉ xuất hiện sau khi công bố kết quả. [Quy ước giá trị null và ví dụ](docs/r2.md#tiến-độ-archive-cho-portal).
+
+### Đề xuất thùng rác và lịch sử cấu hình, chưa có endpoint
+
+Các đường dẫn sau tương đối với `/api/servers/{uuid}/files`. Cả hai cờ file_trash và config_history đang tắt.
+
+| Phương thức và đường dẫn | Nội dung dự kiến |
+| --- | --- |
+| GET /trash hoặc GET /history?path=… | Danh sách phân trang gồm items và next_cursor. Mỗi mục có id, path, size, created_at, expires_at, etag. |
+| POST /trash | Chuyển vào thùng rác với path, expected_etag và request_id. Không thay hành vi xóa cũ. |
+| POST /trash/{id}/restore hoặc /history/{id}/restore | Gửi request_id, destination và conflict. Mặc định fail trả 409 khi trùng tên. rename chỉ tạo tên mới. |
+| DELETE /trash/{id} hoặc /history/{id} | Xóa vĩnh viễn bản lưu với If-Match và quyền xóa riêng. |
+
+Đề xuất lưu tối đa 7 ngày, 10 phiên bản mỗi file cấu hình, tính cả bản lưu vào quota server. Không lưu token, khóa hay file môi trường. Cần kho riêng ngoài thư mục container, gắn từng mục với server và người tạo, kiểm tra lại quyền và denylist ở lúc phục hồi, thử khôi phục khi đầy đĩa, xử lý chuyển Node, xóa server và mất điện trước khi bật. Chưa có chính sách tự xóa trên Node.
 
 ## Giải nén trong File Manager
 

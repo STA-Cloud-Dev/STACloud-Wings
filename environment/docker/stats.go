@@ -2,15 +2,16 @@ package docker
 
 import (
 	"context"
+	"emperror.dev/errors"
 	"encoding/json"
 	"io"
 	"math"
 	"time"
 
-	"emperror.dev/errors"
 	"github.com/docker/docker/api/types/container"
 
 	"github.com/pterodactyl/wings/environment"
+	"github.com/pterodactyl/wings/internal/telemetry"
 )
 
 // Uptime returns the current uptime of the container in milliseconds. If the
@@ -80,7 +81,7 @@ func (e *Environment) pollResources(ctx context.Context) error {
 			st := environment.Stats{
 				Uptime:      uptime,
 				Memory:      calculateDockerMemory(v.MemoryStats),
-				MemoryLimit: v.MemoryStats.Limit,
+				Metrics:     telemetry.Sample(&v),
 				CpuAbsolute: calculateDockerAbsoluteCpu(v.PreCPUStats, v.CPUStats),
 				Network:     environment.NetworkStats{},
 			}

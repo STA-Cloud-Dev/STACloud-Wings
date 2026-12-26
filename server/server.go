@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"emperror.dev/errors"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,8 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
-	"emperror.dev/errors"
 	"github.com/apex/log"
 	"github.com/asaskevich/govalidator"
 	"github.com/creasty/defaults"
@@ -20,6 +22,7 @@ import (
 	"github.com/pterodactyl/wings/environment"
 	"github.com/pterodactyl/wings/events"
 	"github.com/pterodactyl/wings/internal/models"
+	"github.com/pterodactyl/wings/internal/telemetry"
 	"github.com/pterodactyl/wings/remote"
 	"github.com/pterodactyl/wings/server/filesystem"
 	"github.com/pterodactyl/wings/system"
@@ -43,7 +46,10 @@ type Server struct {
 	client remote.Client
 
 	// The crash handler for this server instance.
-	crasher CrashHandler
+	crasher       CrashHandler
+	history       telemetry.History
+	transition    sync.Mutex
+	stopRequested atomic.Bool
 
 	resources   ResourceUsage
 	Environment environment.ProcessEnvironment `json:"-"`
@@ -338,14 +344,31 @@ func (s *Server) EnsureDataDirectoryExists() error {
 // OnStateChange sets the state of the server internally. This function handles crash detection as
 // well as reporting to event listeners for the server.
 func (s *Server) OnStateChange() {
+	s.transition.Lock()
+	defer s.transition.Unlock()
 	prevState := s.resources.State.Load()
 
 	st := s.Environment.State()
 	// Update the currently tracked state for the server.
 	s.resources.State.Store(st)
+	manual := prevState == environment.ProcessStoppingState
+	if prevState != st {
+		if st == environment.ProcessOfflineState {
+			manual = s.stopRequested.Swap(false) || manual
+		}
+		if st == environment.ProcessStartingState {
+			s.stopRequested.Store(false)
+		}
+		if st == environment.ProcessStartingState || (st == environment.ProcessRunningState && prevState != environment.ProcessStartingState) {
+			s.history.Start(time.Now())
+		}
+		if st == environment.ProcessOfflineState && (prevState == environment.ProcessRunningState || prevState == environment.ProcessStartingState || prevState == environment.ProcessStoppingState) {
+			s.recordExit(manual)
+		}
+	}
 
 	// Emit the event to any listeners that are currently registered.
-	if prevState != s.Environment.State() {
+	if prevState != st {
 		s.Log().WithField("status", st).Debug("saw server status change event")
 		s.Events().Publish(StatusEvent, st)
 	}
@@ -365,7 +388,7 @@ func (s *Server) OnStateChange() {
 	// automatically attempt to start the process back up for the user. This is done in a
 	// separate thread as to not block any actions currently taking place in the flow
 	// that called this function.
-	if (prevState == environment.ProcessStartingState || prevState == environment.ProcessRunningState) && s.Environment.State() == environment.ProcessOfflineState {
+	if !manual && (prevState == environment.ProcessStartingState || prevState == environment.ProcessRunningState) && st == environment.ProcessOfflineState {
 		s.Log().Info("detected server as entering a crashed state; running crash handler")
 
 		go func(server *Server) {

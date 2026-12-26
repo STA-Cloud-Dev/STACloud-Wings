@@ -1,7 +1,10 @@
 package environment
 
+import "github.com/pterodactyl/wings/internal/telemetry"
+
 // Stats defines the current resource usage for a given server instance.
 type Stats struct {
+	telemetry.Metrics
 	// The total amount of memory, in bytes, that this server instance is consuming. This is
 	// calculated slightly differently than just using the raw Memory field that the stats
 	// return from the container, so please check the code setting this value for how that

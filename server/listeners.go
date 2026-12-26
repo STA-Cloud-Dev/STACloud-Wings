@@ -47,8 +47,10 @@ func (dsl *diskSpaceLimiter) Trigger() {
 		}
 	}
 	once.Do(func() {
+		dsl.server.history.DiskStop()
 		dsl.server.PublishConsoleOutputFromDaemon("Server is exceeding the assigned disk space limit, stopping process now.")
 		if err := dsl.server.Environment.WaitForStop(dsl.server.Context(), time.Minute, true); err != nil {
+			dsl.server.history.ClearDiskStop()
 			dsl.server.Log().WithField("error", err).Error("failed to stop server after exceeding space limit!")
 		}
 	})

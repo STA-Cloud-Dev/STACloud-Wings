@@ -270,3 +270,15 @@ func (e *Environment) SetLogCallback(f func([]byte)) {
 
 	e.logCallback = f
 }
+
+// DiagnosticExit does not synthesize an exit code when Docker has removed the container.
+func (e *Environment) DiagnosticExit(ctx context.Context) (uint32, bool, string, error) {
+	c, err := e.ContainerInspect(ctx)
+	if err != nil {
+		return 0, false, "", err
+	}
+	if c.State == nil || c.State.Running {
+		return 0, false, "", errors.New("exit unavailable")
+	}
+	return uint32(c.State.ExitCode), c.State.OOMKilled, c.State.Error, nil
+}

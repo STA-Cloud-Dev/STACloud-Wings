@@ -3,8 +3,10 @@ package server
 import (
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/pterodactyl/wings/environment"
+	"github.com/pterodactyl/wings/internal/telemetry"
 	"github.com/pterodactyl/wings/system"
 )
 
@@ -30,12 +32,19 @@ type ResourceUsage struct {
 // a copy of the tracked resources, so making any changes to the response will not
 // have the desired outcome for you most likely.
 func (s *Server) Proc() ResourceUsage {
+	limit := s.MemoryLimit()
+	_, restarts := s.history.Snapshot(time.Now())
 	s.resources.mu.Lock()
 	defer s.resources.mu.Unlock()
 	// Store the updated disk usage when requesting process usage.
 	atomic.StoreInt64(&s.resources.Disk, s.Filesystem().CachedUsage())
+	sample := s.resources.Stats
+	sample.MemoryLimit = uint64(max(limit, 0)) << 20
+	sample.Restarts = restarts
+	sample.Model = telemetry.CPUModel()
+	sample.Inodes = s.Filesystem().CachedInodes()
 	return ResourceUsage{
-		Stats: s.resources.Stats,
+		Stats: sample,
 		State: s.resources.State,
 		Disk:  s.resources.Disk,
 	}
@@ -54,6 +63,7 @@ func (ru *ResourceUsage) Reset() {
 	ru.mu.Lock()
 	defer ru.mu.Unlock()
 
+	ru.Metrics = telemetry.Metrics{}
 	ru.Memory = 0
 	ru.CpuAbsolute = 0
 	ru.Uptime = 0

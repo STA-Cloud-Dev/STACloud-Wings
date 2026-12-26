@@ -216,11 +216,15 @@ func (fs *Filesystem) DirectorySize(root string) (int64, error) {
 	dirfd, name, closeFd, err := fs.unixFS.SafePath(root)
 	defer closeFd()
 	if err != nil {
+		if root == "/" {
+			fs.inodes.Store(nil)
+		}
 		return 0, err
 	}
 
 	hardLinks := make(map[uint64]struct{})
 
+	var count uint64
 	var size atomic.Int64
 	err = fs.unixFS.WalkDirat(dirfd, name, func(dirfd int, name, _ string, d ufs.DirEntry, err error) error {
 		// Files can be removed while the walk is running, which is not an error.
@@ -233,6 +237,7 @@ func (fs *Filesystem) DirectorySize(root string) (int64, error) {
 
 		// Only calculate the size of regular files.
 		if !d.Type().IsRegular() {
+			count++
 			return nil
 		}
 
@@ -254,10 +259,18 @@ func (fs *Filesystem) DirectorySize(root string) (int64, error) {
 			hardLinks[sysFileInfo.Ino] = struct{}{}
 		}
 
+		count++
 		allocated := sysFileInfo.Blocks * 512
 		size.Add(max(info.Size(), allocated))
 		return nil
 	})
+	if root == "/" {
+		if err == nil {
+			fs.inodes.Store(&count)
+		} else {
+			fs.inodes.Store(nil)
+		}
+	}
 	return size.Load(), errors.WrapIf(err, "server/filesystem: directorysize: failed to walk directory")
 }
 
@@ -325,3 +338,5 @@ func (fs *Filesystem) adjustDisk(size int64) int64 {
 	}
 	return fs.unixFS.Add(size)
 }
+
+func (fs *Filesystem) CachedInodes() *uint64 { return fs.inodes.Load() }

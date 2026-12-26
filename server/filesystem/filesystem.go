@@ -38,6 +38,7 @@ type Filesystem struct {
 
 	// lookupMu prevents the disk usage from being calculated more than once
 	// at the same time.
+	inodes            atomic.Pointer[uint64]
 	lookupMu          sync.Mutex
 	lastLookupTime    *usageLookupTime
 	lookupInProgress  atomic.Bool

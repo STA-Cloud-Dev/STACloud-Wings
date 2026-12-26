@@ -2,8 +2,9 @@ package system
 
 import (
 	"encoding/json"
-	"github.com/stretchr/testify/require"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestSystemAPIVersions(t *testing.T) {
@@ -14,10 +15,17 @@ func TestSystemAPIVersions(t *testing.T) {
 			require.NoError(t, err)
 			var got map[string]any
 			require.NoError(t, json.Unmarshal(b, &got))
-			require.Equal(t, "1.13.6-stacloud.1", got["version"])
+			require.Equal(t, "1.13.6-stacloud.2", got["version"])
 			require.Equal(t, "STACloud", got["vendor"])
 			require.Equal(t, "1.13.6", got["upstream_version"])
-			require.Equal(t, float64(1), got["revision"])
+			require.Equal(t, float64(2), got["revision"])
+			flags := got["capabilities"].(map[string]any)
+			require.Len(t, flags, 15)
+			for _, k := range []string{"archive_compress", "archive_decompress", "multi_download", "config_history", "file_trash"} {
+				require.Equal(t, false, flags[k])
+			}
+			require.Equal(t, false, flags["resource_privacy"])
+			require.Equal(t, true, flags["advanced_metrics"])
 			if v == "2" {
 				require.Equal(t, "28.0", got["docker"].(map[string]any)["version"])
 				require.Equal(t, float64(8), got["system"].(map[string]any)["cpu_threads"])

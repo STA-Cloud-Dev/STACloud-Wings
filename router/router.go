@@ -116,7 +116,8 @@ func Configure(m *wserver.Manager, client remote.Client) *gin.Engine {
 	// and will not be accessible without the correct Authorization header provided.
 	protected := router.Use(middleware.RequireAuthorization(), limitJSONBody(maxJSONRequestBodySize))
 	protected.POST("/api/update", postUpdateConfiguration)
-	protected.GET("/api/system", getSystemInformation)
+	tasks := newTaskRoutes(m, client)
+	protected.GET("/api/system", tasks.getSystemInformation)
 	protected.GET("/api/servers", getAllServers)
 	protected.POST("/api/servers", postCreateServer)
 	protected.DELETE("/api/transfers/:server", deleteTransfer)
@@ -128,6 +129,7 @@ func Configure(m *wserver.Manager, client remote.Client) *gin.Engine {
 	server.Use(middleware.RequireAuthorization(), middleware.ServerExists())
 	{
 		server.GET("", getServer)
+		server.GET("/diagnostics", func(c *gin.Context) { c.JSON(200, gin.H{"last_exit": middleware.ExtractServer(c).LastExit()}) })
 		server.DELETE("", deleteServer)
 
 		server.GET("/logs", getServerLogs)
@@ -145,6 +147,10 @@ func Configure(m *wserver.Manager, client remote.Client) *gin.Engine {
 
 		files := server.Group("/files")
 		{
+			files.GET("/tasks", tasks.handleFileTasks)
+			files.POST("/tasks", tasks.handleFileTasks)
+			files.GET("/tasks/:id", tasks.handleFileTasks)
+			files.DELETE("/tasks/:id", tasks.handleFileTasks)
 			files.GET("/contents", getServerFileContents)
 			files.GET("/list-directory", getServerListDirectory)
 			files.PUT("/rename", putServerRenameFiles)

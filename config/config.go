@@ -125,6 +125,9 @@ type RemoteQueryConfiguration struct {
 
 // SystemConfiguration defines basic system configuration settings.
 type SystemConfiguration struct {
+	// Archive writes require explicit opt-in. DisableFileTasks overrides all task flags.
+	EnableArchiveTasks bool `default:"false" yaml:"enable_archive_tasks" json:"-"`
+	DisableFileTasks   bool `default:"false" yaml:"disable_file_tasks" json:"-"`
 	// The root directory where all of the pterodactyl data is stored at.
 	RootDirectory string `default:"/var/lib/pterodactyl" json:"-" yaml:"root_directory"`
 

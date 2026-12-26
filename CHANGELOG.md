@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.13.6-stacloud.2
+
+### STACloud Wings 1.13.6 · Revision 2
+
+- Thêm 15 cờ tính năng trong cả hai phiên bản API hệ thống. CLI giữ phiên bản nền 1.13.6, API trả `1.13.6-stacloud.2`.
+- Bổ sung chẩn đoán lần dừng gần nhất và số lần khởi động lại trong 10 phút. Mã 137 riêng lẻ không xác nhận OOM.
+- Bổ sung cache RAM, bộ đếm I/O, PID, inode và tên CPU đã lọc cho API và WebSocket. Giới hạn RAM hiển thị theo gói của server.
+- Hỗ trợ tìm kiếm, phân tích dung lượng và xem trước archive dưới dạng tác vụ nền. Portal phải hỗ trợ API R2 và xác thực người tạo tác vụ.
+- Thử nghiệm nén ZIP, giải nén ZIP và tải nhiều file với tiến độ, tốc độ và ETA. Các tác vụ ghi **mặc định tắt**. Chỉ bật trên Node thử nghiệm sau khi kiểm tra callback HTTPS của Portal, quota và thư mục staging. API giải nén đồng bộ R1 vẫn hoạt động.
+- Thùng rác, lịch sử cấu hình và cách ly toàn bộ thông tin phần cứng chưa được bật.
+
+### Cài đặt
+
+Chọn `wings_linux_amd64` cho x86_64 hoặc `wings_linux_arm64` cho aarch64. Tải kèm `SHA256SUMS` và chạy `sha256sum --check --ignore-missing SHA256SUMS` trong thư mục tải xuống. Kiểm tra đúng tên binary có kết quả OK và sao lưu binary cũ trước khi thay thế.
+
+[Hướng dẫn R2](https://github.com/STA-Cloud-Dev/STACloud-Wings/blob/v1.13.6-stacloud.2/docs/r2.md) · [Bản R1](https://github.com/STA-Cloud-Dev/STACloud-Wings/releases/tag/v1.13.6)
+
 ## v1.13.6
 
 - STACloud Wings uses the upstream version number and identifies the fork in the CLI.

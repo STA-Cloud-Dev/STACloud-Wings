@@ -141,7 +141,9 @@ func (s *Server) HandlePowerAction(action PowerAction, waitSeconds ...int) error
 	case PowerActionRestart:
 		// We're specifically waiting for the process to be stopped here, otherwise the lock is
 		// released too soon, and you can rack up all sorts of issues.
+		s.stopRequested.Store(true)
 		if err := s.Environment.WaitForStop(s.Context(), time.Minute*10, true); err != nil {
+			s.stopRequested.Store(false)
 			// Even timeout errors should be bubbled back up the stack. If the process didn't stop
 			// nicely, but the terminate argument was passed then the server is stopped without an
 			// error being returned.
@@ -164,7 +166,12 @@ func (s *Server) HandlePowerAction(action PowerAction, waitSeconds ...int) error
 
 		return s.Environment.Start(s.Context())
 	case PowerActionTerminate:
-		return s.Environment.Terminate(s.Context(), "SIGKILL")
+		s.stopRequested.Store(true)
+		err := s.Environment.Terminate(s.Context(), "SIGKILL")
+		if err != nil {
+			s.stopRequested.Store(false)
+		}
+		return err
 	}
 
 	return errors.New("attempting to handle unknown power action")
