@@ -2,13 +2,14 @@ package docker
 
 import (
 	"context"
-	"emperror.dev/errors"
 	"encoding/json"
 	"io"
 	"math"
 	"time"
 
-	"github.com/docker/docker/api/types/container"
+	"emperror.dev/errors"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
 
 	"github.com/pterodactyl/wings/environment"
 	"github.com/pterodactyl/wings/internal/telemetry"
@@ -41,7 +42,7 @@ func (e *Environment) pollResources(ctx context.Context) error {
 	e.log().Info("starting resource polling for container")
 	defer e.log().Debug("stopped resource polling for container")
 
-	stats, err := e.client.ContainerStats(ctx, e.Id, true)
+	stats, err := e.client.ContainerStats(ctx, e.Id, client.ContainerStatsOptions{Stream: true})
 	if err != nil {
 		return err
 	}

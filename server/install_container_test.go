@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/docker/docker/api/types/container"
-	dockerclient "github.com/docker/docker/client"
+	"github.com/moby/moby/api/types/container"
+	dockerclient "github.com/moby/moby/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -45,6 +45,9 @@ func (f *fakeInstallerDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	defer f.mu.Unlock()
 
 	switch {
+	case r.URL.Path == "/_ping" && (r.Method == http.MethodHead || r.Method == http.MethodGet):
+		w.Header().Set("API-Version", "1.51")
+		w.WriteHeader(http.StatusOK)
 	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/containers/create"):
 		var req installerCreateRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -76,7 +79,7 @@ func newInstallerTestProcess(t *testing.T, fake *fakeInstallerDocker) *Installat
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
 
-	c, err := dockerclient.NewClientWithOpts(dockerclient.WithHost(strings.Replace(srv.URL, "http://", "tcp://", 1)))
+	c, err := dockerclient.New(dockerclient.WithHost(strings.Replace(srv.URL, "http://", "tcp://", 1)))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = c.Close() })
 

@@ -17,14 +17,9 @@ import (
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/AlecAivazis/survey/v2/terminal"
 	"github.com/apex/log"
-	"github.com/docker/docker/api/types"
-	dockersystem "github.com/docker/docker/api/types/system"
-	"github.com/docker/docker/pkg/parsers/kernel"
-	"github.com/docker/docker/pkg/parsers/operatingsystem"
 	"github.com/spf13/cobra"
 
 	"github.com/pterodactyl/wings/config"
-	"github.com/pterodactyl/wings/environment"
 	"github.com/pterodactyl/wings/loggers/cli"
 	"github.com/pterodactyl/wings/system"
 )
@@ -95,7 +90,7 @@ func diagnosticsCmdRun(*cobra.Command, []string) {
 		panic(err)
 	}
 
-	dockerVersion, dockerInfo, dockerErr := getDockerInfo()
+	dockerVersion, dockerInfo, dockerErr := system.GetDockerInfo(context.Background())
 
 	output := &strings.Builder{}
 	fmt.Fprintln(output, "Pterodactyl Wings - Diagnostics Report")
@@ -104,13 +99,10 @@ func diagnosticsCmdRun(*cobra.Command, []string) {
 	if dockerErr == nil {
 		fmt.Fprintln(output, "              Docker:", dockerVersion.Version)
 	}
-	if v, err := kernel.GetKernelVersion(); err == nil {
-		fmt.Fprintln(output, "              Kernel:", v)
+	if dockerErr == nil {
+		fmt.Fprintln(output, "              Kernel:", dockerInfo.KernelVersion)
+		fmt.Fprintln(output, "                  OS:", dockerInfo.OperatingSystem)
 	}
-	if os, err := operatingsystem.GetOperatingSystem(); err == nil {
-		fmt.Fprintln(output, "                  OS:", os)
-	}
-
 	printHeader(output, "Wings Configuration")
 	cfg := writeConfiguration(output)
 
@@ -221,22 +213,6 @@ func writeConfiguration(w io.Writer) *config.Configuration {
 		fmt.Fprintln(w, "          Debug Mode:", cfg.Debug)
 	}
 	return cfg
-}
-
-func getDockerInfo() (types.Version, dockersystem.Info, error) {
-	client, err := environment.Docker()
-	if err != nil {
-		return types.Version{}, dockersystem.Info{}, err
-	}
-	dockerVersion, err := client.ServerVersion(context.Background())
-	if err != nil {
-		return types.Version{}, dockersystem.Info{}, err
-	}
-	dockerInfo, err := client.Info(context.Background())
-	if err != nil {
-		return types.Version{}, dockersystem.Info{}, err
-	}
-	return dockerVersion, dockerInfo, nil
 }
 
 func uploadToHastebin(hbUrl, content string) (string, error) {

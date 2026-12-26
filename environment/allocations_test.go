@@ -44,3 +44,29 @@ func TestDockerBindingsReplaceLoopbackAddress(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{"172.18.0.1", "10.0.0.5"}, ips)
 }
+
+func TestMobyPortBindingsAndDNS(t *testing.T) {
+	cfg, err := config.NewAtPath(filepath.Join(t.TempDir(), "config.yml"))
+	require.NoError(t, err)
+	cfg.AuthenticationToken = "test-token"
+	cfg.Docker.Network.Interface = "172.18.0.1"
+	config.Set(cfg)
+	a := Allocations{Mappings: map[string][]int{"127.0.0.1": {25565}, "2001:db8::2": {25565}}}
+	bindings, exposed, err := a.ContainerPorts()
+	require.NoError(t, err)
+	require.Len(t, exposed, 2)
+	require.Len(t, bindings, 2)
+	for p, list := range bindings {
+		require.Contains(t, exposed, p)
+		require.Len(t, list, 2)
+		require.ElementsMatch(t, []string{"172.18.0.1", "2001:db8::2"}, []string{list[0].HostIP.String(), list[1].HostIP.String()})
+	}
+	a.Mappings = map[string][]int{"invalid": {8080}}
+	_, _, err = a.ContainerPorts()
+	require.Error(t, err)
+	dns, err := DockerDNS([]string{"1.1.1.1", "2606:4700:4700::1111"})
+	require.NoError(t, err)
+	require.Len(t, dns, 2)
+	_, err = DockerDNS([]string{"bad"})
+	require.Error(t, err)
+}

@@ -4,6 +4,8 @@
 
 ### STACloud Wings 1.13.6 · Revision 2
 
+**Bản phát hành lại** thay cho bản dựng từ commit `7ab4a38`. Tải lại cả binary và SHA256SUMS để kiểm tra. Bản này tích hợp ba cập nhật Dependabot cho Buildx, defaults và mimetype, đồng thời chuyển sang Moby API v1.57.1 và client v0.6.4. Việc thay binary Wings không cập nhật Docker Engine trên Node.
+
 - Thêm 15 cờ tính năng trong cả hai phiên bản API hệ thống. CLI giữ phiên bản nền 1.13.6, API trả `1.13.6-stacloud.2`.
 - Bổ sung chẩn đoán lần dừng gần nhất và số lần khởi động lại trong 10 phút. Mã 137 riêng lẻ không xác nhận OOM.
 - Bổ sung cache RAM, bộ đếm I/O, PID, inode và tên CPU đã lọc cho API và WebSocket. Giới hạn RAM hiển thị theo gói của server.

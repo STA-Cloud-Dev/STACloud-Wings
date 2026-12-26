@@ -10,7 +10,7 @@ import (
 
 	"emperror.dev/errors"
 	"github.com/apex/log"
-	"github.com/docker/docker/client"
+	"github.com/moby/moby/client"
 
 	"github.com/pterodactyl/wings/config"
 )
@@ -108,7 +108,8 @@ func SetCpuBurst(ctx context.Context, cli *client.Client, containerID string, qu
 	if !cfg.Enabled || quota <= 0 {
 		return
 	}
-	c, err := cli.ContainerInspect(ctx, containerID)
+	inspection, err := cli.ContainerInspect(ctx, containerID, client.ContainerInspectOptions{})
+	c := inspection.Container
 	if err != nil || c.State == nil {
 		return
 	}

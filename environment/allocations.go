@@ -2,9 +2,11 @@ package environment
 
 import (
 	"fmt"
+	"net/netip"
 	"strconv"
 
 	"github.com/docker/go-connections/nat"
+	"github.com/moby/moby/api/types/network"
 
 	"github.com/pterodactyl/wings/config"
 )
@@ -106,4 +108,42 @@ func (a *Allocations) Exposed() nat.PortSet {
 	}
 
 	return out
+}
+
+// ContainerPorts preserves DockerBindings loopback and ISPN rules. An invalid
+// host address must never silently become a wildcard binding.
+func (a *Allocations) ContainerPorts() (network.PortMap, network.PortSet, error) {
+	bindings := network.PortMap{}
+	exposed := network.PortSet{}
+	for key, list := range a.DockerBindings() {
+		p, err := network.ParsePort(string(key))
+		if err != nil {
+			return nil, nil, err
+		}
+		exposed[p] = struct{}{}
+		bindings[p] = nil
+		for _, b := range list {
+			var addr netip.Addr
+			if b.HostIP != "" {
+				addr, err = netip.ParseAddr(b.HostIP)
+				if err != nil {
+					return nil, nil, err
+				}
+			}
+			bindings[p] = append(bindings[p], network.PortBinding{HostIP: addr, HostPort: b.HostPort})
+		}
+	}
+	return bindings, exposed, nil
+}
+
+func DockerDNS(values []string) ([]netip.Addr, error) {
+	var dns []netip.Addr
+	for _, v := range values {
+		ip, err := netip.ParseAddr(v)
+		if err != nil {
+			return nil, err
+		}
+		dns = append(dns, ip)
+	}
+	return dns, nil
 }

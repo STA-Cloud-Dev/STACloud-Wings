@@ -5,18 +5,11 @@ import (
 	"runtime"
 
 	"github.com/acobaugh/osrelease"
-	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/system"
-	"github.com/docker/docker/client"
-	"github.com/docker/docker/pkg/parsers/kernel"
+	"github.com/moby/moby/api/types/system"
+	"github.com/moby/moby/client"
 )
 
 func GetSystemInformation() (*Information, error) {
-	k, err := kernel.GetKernelVersion()
-	if err != nil {
-		return nil, err
-	}
-
 	version, info, err := GetDockerInfo(context.Background())
 	if err != nil {
 		return nil, err
@@ -71,30 +64,30 @@ func GetSystemInformation() (*Information, error) {
 			Architecture:  runtime.GOARCH,
 			CPUThreads:    runtime.NumCPU(),
 			MemoryBytes:   info.MemTotal,
-			KernelVersion: k.String(),
+			KernelVersion: info.KernelVersion,
 			OS:            os,
 			OSType:        runtime.GOOS,
 		},
 	}, nil
 }
 
-func GetDockerInfo(ctx context.Context) (types.Version, system.Info, error) {
+func GetDockerInfo(ctx context.Context) (client.ServerVersionResult, system.Info, error) {
 	// TODO: find a way to re-use the client from the docker environment.
-	c, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+	c, err := client.New(client.FromEnv)
 	if err != nil {
-		return types.Version{}, system.Info{}, err
+		return client.ServerVersionResult{}, system.Info{}, err
 	}
 	defer c.Close()
 
-	dockerVersion, err := c.ServerVersion(ctx)
+	dockerVersion, err := c.ServerVersion(ctx, client.ServerVersionOptions{})
 	if err != nil {
-		return types.Version{}, system.Info{}, err
+		return client.ServerVersionResult{}, system.Info{}, err
 	}
 
-	dockerInfo, err := c.Info(ctx)
+	dockerInfo, err := c.Info(ctx, client.InfoOptions{})
 	if err != nil {
-		return types.Version{}, system.Info{}, err
+		return client.ServerVersionResult{}, system.Info{}, err
 	}
 
-	return dockerVersion, dockerInfo, nil
+	return dockerVersion, dockerInfo.Info, nil
 }
